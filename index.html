@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pixel Upscale Lab – Simulasi SIMD</title>
+<style>
+:root{--bg:#eef2ff;--bg2:#dfe6ff;--panel:#fff;--ink:#101a33;--mute:#5a668a;--line:#d5dcf2;--acc:#3b63e8;--acc2:#7a4de8;--onacc:#fff;--moon:#f0a800;--ok:#12805a;--bad:#c63a52;--sh:0 8px 26px rgba(40,60,140,.12);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#070c1f;--bg2:#141d4d;--panel:#101939;--ink:#e9eefc;--mute:#97a4c9;--line:#26325c;--acc:#7b9cff;--acc2:#a98bff;--onacc:#0b1126;--moon:#ffd35c;--ok:#4be0a0;--bad:#ff7a90;--sh:0 8px 28px rgba(0,0,0,.45);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#070c1f;--bg2:#141d4d;--panel:#101939;--ink:#e9eefc;--mute:#97a4c9;--line:#26325c;--acc:#7b9cff;--acc2:#a98bff;--onacc:#0b1126;--moon:#ffd35c;--ok:#4be0a0;--bad:#ff7a90;--sh:0 8px 28px rgba(0,0,0,.45);color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:radial-gradient(900px 460px at 50% -140px,var(--bg2),transparent) no-repeat,var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:880px;margin:0 auto;padding:16px 14px 44px}
+p{margin:0}.mute{color:var(--mute)}.sm{font-size:13px}
+.hero{border-radius:22px;padding:26px 22px;margin-bottom:16px;color:#fff;box-shadow:var(--sh);background:radial-gradient(circle at 88% 18%,rgba(255,211,92,.4),transparent 38%),linear-gradient(135deg,#16235f,#4a2fa0 60%,#2f5fe0)}
+.hero h1{font:700 30px/1.15 Georgia,"Times New Roman",serif;margin:8px 0}
+.hero p{color:rgba(255,255,255,.85);max-width:60ch}
+.tag{display:inline-block;font-size:12px;padding:3px 11px;border-radius:99px;background:rgba(255,255,255,.17);margin-right:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:var(--sh)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px;align-items:start}
+.card h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center}
+.card h2 i{font-style:normal;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--onacc);font-size:13px;margin-right:9px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}
+button{font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer;transition:.15s}
+button:hover:not(:disabled){border-color:var(--acc);transform:translateY(-1px)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.on{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent;color:var(--onacc);font-weight:600}
+button.go{background:linear-gradient(135deg,#ffd35c,#f0a800);border:0;color:#1a1300;font-weight:700;flex:2;padding:13px;font-size:16px;border-radius:14px;box-shadow:0 6px 18px rgba(240,168,0,.35)}
+button.alt{flex:1;border-radius:14px;padding:13px;font-weight:600;border-color:var(--acc);color:var(--acc)}
+canvas{display:block;width:100%;max-width:320px;aspect-ratio:1;margin:0 auto 12px;image-rendering:pixelated;border:2px solid var(--line);border-radius:12px;touch-action:none}
+label{display:flex;align-items:center;gap:10px;margin:6px 0 12px}
+input[type=range]{flex:1;accent-color:var(--acc)}
+.sw{width:26px;height:26px;border-radius:7px;border:1px solid var(--line)}
+.res3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;align-items:start}
+.est{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 12px}
+.est div.r{display:flex;justify-content:space-between;gap:8px}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+.bar.over i{background:var(--bad)}
+.timer{display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:14px;padding:12px 16px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#14214f,#2a2f86)}
+#tm{font:700 32px ui-monospace,Menlo,Consolas,monospace;color:#ffd35c}
+#tmL{font-size:12px;color:rgba(255,255,255,.8);text-align:right}
+.btns{display:flex;gap:10px;margin-top:6px}
+.big{font:700 28px Georgia,serif;color:var(--moon)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#res{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.cmp{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.cmp h3{font-size:14px;margin:0 0 6px}
+.row{display:grid;grid-template-columns:62px 1fr 118px;gap:8px;align-items:center;font-size:13px;margin:7px 0}
+.tr{height:14px;background:var(--line);border-radius:8px;overflow:hidden}
+.tr i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.row.bad .tr i{background:var(--bad)}
+details{margin-top:2px}summary{cursor:pointer;font-weight:600}
+details ul{padding-left:20px;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<header class="hero">
+  <span class="tag">Fotografi Komputasional</span><span class="tag">SIMD</span><span class="tag">Night Mode</span>
+  <h1>🌙 Pixel Upscale Lab</h1>
+  <p>Gambar foto malammu (8×8 sampai 64×64), perbesar dengan pengaturanmu, lalu adu kecepatan Scalar melawan SIMD. Selesaikan dalam anggaran siklus CPU!</p>
+</header>
+
+<div class="grid">
+<section class="card">
+  <h2><i>1</i>Gambar fotomu</h2>
+  <p class="sm mute">Ukuran gambar (jumlah piksel)</p><div class="chips" id="siz"></div>
+  <canvas id="sc" width="320" height="320" aria-label="Editor gambar"></canvas>
+  <label><span class="sw" id="sw"></span><input type="range" id="brush" min="0" max="255" value="255" aria-label="Kecerahan kuas"><b id="bv">255</b></label>
+  <div class="chips" id="bsz"></div>
+  <div class="chips">
+    <button id="pMoon">🌙 Bulan</button><button id="pHeart">❤️ Hati</button><button id="pRand">🎲 Acak</button><button id="pClr">🧹 Hapus</button>
+  </div>
+</section>
+
+<section class="card">
+  <h2><i>2</i>Atur upscale</h2>
+  <p class="sm mute">Skala (ukuran hasil)</p><div class="chips" id="scl"></div>
+  <p class="sm mute">Metode</p><div class="chips" id="met"></div>
+  <p class="sm mute" style="margin-bottom:12px">Nearest menyalin piksel terdekat: tajam dan kotak-kotak, 1 instruksi per piksel. Bilinear merata-ratakan 4 piksel tetangga: halus, 3 instruksi per piksel.</p>
+  <p class="sm mute">Eksekusi CPU</p><div class="chips" id="exe"></div>
+  <label><span class="sm">Night Mode +<b id="nv">0</b></span><input type="range" id="night" min="0" max="100" value="0" aria-label="Tambahan kecerahan Night Mode"></label>
+  <p class="sm mute">Anggaran siklus</p><div class="chips" id="bud"></div>
+</section>
+</div>
+
+<section class="card" style="margin-bottom:16px">
+  <h2><i>3</i>Hasil, timer, dan perbandingan</h2>
+  <div class="res3">
+    <canvas id="oc" width="320" height="320" aria-label="Hasil upscale"></canvas>
+    <div>
+      <div class="timer"><div><div class="sm" style="opacity:.8">Timer simulasi</div><div id="tm">0,00 dtk</div></div><div id="tmL">Belum dijalankan</div></div>
+      <div class="est">
+        <div class="r"><span>Ukuran hasil</span><b id="eSize"></b></div>
+        <div class="r"><span>Instruksi per piksel</span><b id="eOps"></b></div>
+        <div class="r"><span>Siklus yang dibutuhkan</span><b id="eCyc"></b></div>
+        <div class="r"><span>Estimasi durasi</span><b id="eTime"></b></div>
+        <div class="bar" id="bar"><i></i></div>
+        <p class="sm" id="eMsg"></p>
+      </div>
+      <div class="btns"><button class="go" id="go">▶ Proses upscale</button><button class="alt" id="all">Bandingkan semua</button></div>
+    </div>
+  </div>
+  <div id="res" hidden></div>
+  <div class="cmp">
+    <h3>Perbandingan durasi tiap mode</h3>
+    <p class="sm mute">Jalankan tiap mode dengan pengaturan yang sama, atau tekan “Bandingkan semua”. Tabel direset saat ukuran, skala, metode, atau Night Mode diubah.</p>
+    <div id="cmp"></div>
+  </div>
+</section>
+
+<section class="card">
+  <details>
+    <summary>Cara kerja simulasi (untuk laporan)</summary>
+    <ul>
+      <li>Upscale membuat piksel baru. Skala 4× mengubah 8×8 (64 piksel) menjadi 32×32 (1.024 piksel).</li>
+      <li>Nearest: tiap piksel baru = salinan piksel asli terdekat (1 instruksi). Bilinear: dua interpolasi horizontal dan satu vertikal dari 4 tetangga (3 instruksi). Night Mode menambah 1 instruksi ADD.</li>
+      <li>Siklus Scalar = jumlah piksel × instruksi per piksel. Siklus SIMD-N = ⌈jumlah piksel ÷ N⌉ × instruksi per piksel, karena satu instruksi vektor memproses N piksel sekaligus.</li>
+      <li>Timer adalah jam simulasi, bukan kecepatan perangkatmu: waktu = siklus × lama 1 siklus, dengan 1 siklus diatur agar mode Scalar selalu 5,00 dtk. Mode SIMD lebih singkat sebanding dengan jumlah siklusnya.</li>
+      <li>Kaitan materi: set instruksi dan operand vektor (Pertemuan 12), CPMK 2, SDG 9. Speedup di sini ideal; CPU nyata punya biaya load/store dan penyelarasan data.</li>
+    </ul>
+  </details>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('id-ID'),BASE=5000,
+tf=ms=>(ms/1000).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+' dtk',
+name=w=>w>1?'SIMD-'+w:'Scalar',MODES=[1,4,8,16];
+let S=8,src=Array(64).fill(10),brush=255,bs=1,scale=4,method='bil',W=8,night=0,bBase=250,budget=250,best=0,anim=null,out=[],outS=32,runs={},sig='',queue=[];
+const sc=$('sc'),sx=sc.getContext('2d'),oc=$('oc'),ox=oc.getContext('2d');
+const col=g=>`rgb(${g*.78|0},${g*.9|0},${g})`;
+
+function drawSrc(){
+  const c=sc.width/S;sx.font='600 13px system-ui';sx.textAlign='center';sx.textBaseline='middle';
+  for(let i=0;i<S*S;i++){
+    const x=(i%S)*c,y=Math.floor(i/S)*c,g=src[i];
+    sx.fillStyle=col(g);sx.fillRect(x,y,c,c);
+    if(c>=10){sx.strokeStyle='rgba(120,140,200,.35)';sx.strokeRect(x+.5,y+.5,c-1,c-1)}
+    if(c>=36){sx.fillStyle=g>130?'#0b1020':'#8da2cf';sx.fillText(g,x+c/2,y+c/2)}
+  }
+}
+function compute(){
+  outS=S*scale;out=new Array(outS*outS);
+  for(let y=0;y<outS;y++)for(let x=0;x<outS;x++){
+    let v;
+    if(method==='nn')v=src[Math.floor(y/scale)*S+Math.floor(x/scale)];
+    else{
+      const fx=Math.min(S-1,Math.max(0,(x+.5)/scale-.5)),fy=Math.min(S-1,Math.max(0,(y+.5)/scale-.5));
+      const x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(S-1,x0+1),y1=Math.min(S-1,y0+1),tx=fx-x0,ty=fy-y0;
+      const a=src[y0*S+x0]*(1-tx)+src[y0*S+x1]*tx,b=src[y1*S+x0]*(1-tx)+src[y1*S+x1]*tx;
+      v=a*(1-ty)+b*ty;
+    }
+    out[y*outS+x]=Math.min(255,Math.round(v+night));
+  }
+}
+function stats(){
+  const n=outS*outS,ops=(method==='nn'?1:3)+(night>0?1:0),cyc=Math.ceil(n/W)*ops,scal=n*ops;
+  return{n,ops,cyc,scal,sp:scal/cyc};
+}
+function drawOut(upto,h0,h1){
+  const n=outS*outS,im=ox.createImageData(outS,outS),d=im.data;
+  for(let i=0;i<n;i++){
+    const j=i*4;let r=22,gg=31,b=64;
+    if(i>=h0&&i<h1){r=255;gg=211;b=92}
+    else if(i<upto){const g=out[i];r=g*.78;gg=g*.9;b=g}
+    d[j]=r;d[j+1]=gg;d[j+2]=b;d[j+3]=255;
+  }
+  ox.putImageData(im,0,0);
+}
+function rcmp(){
+  $('cmp').innerHTML=MODES.map(w=>{
+    const r=runs[w];
+    if(!r)return `<div class="row"><b>${name(w)}</b><div class="tr"><i></i></div><span class="mute">belum dijalankan</span></div>`;
+    const sp=runs[1]&&w>1?' · '+(runs[1].ms/r.ms).toFixed(1).replace('.',',')+'×':'';
+    return `<div class="row${r.ok?'':' bad'}"><b>${name(w)}</b><div class="tr"><i style="width:${Math.max(2,r.ms/BASE*100)}%"></i></div><span>${tf(r.ms)}${sp}</span></div>`;
+  }).join('');
+}
+function refresh(){
+  const sg=[S,scale,method,night>0].join();if(sg!==sig){sig=sg;runs={};rcmp()}
+  compute();const st=stats();
+  oc.width=oc.height=outS;drawOut(st.n,0,0);
+  $('eSize').textContent=`${outS}×${outS} (${st.n.toLocaleString('id-ID')} piksel)`;
+  $('eOps').textContent=st.ops;
+  $('eCyc').textContent=`${st.cyc.toLocaleString('id-ID')} / ${budget}`;
+  $('eTime').textContent=tf(BASE/st.sp);
+  const over=st.cyc>budget;
+  $('bar').className='bar'+(over?' over':'');
+  $('bar').firstChild.style.width=Math.min(100,st.cyc/budget*100)+'%';
+  $('eMsg').innerHTML=over?`<span class="bad">Melebihi anggaran ${(st.cyc-budget).toLocaleString('id-ID')} siklus. Naikkan lebar SIMD atau kecilkan skala.</span>`:`<span class="ok">Masih dalam anggaran. Sisa ${(budget-st.cyc).toLocaleString('id-ID')} siklus.</span>`;
+}
+function chips(id,items,cur,set){
+  const box=$(id);box.innerHTML='';
+  items.forEach(([l,v])=>{const b=document.createElement('button');b.textContent=l;if(v===cur())b.className='on';b.disabled=!!anim;b.onclick=()=>{set(v);build();refresh()};box.appendChild(b)});
+}
+function setSize(n){
+  const o=S,a=Array(n*n);
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)a[r*n+c]=src[Math.floor(r*o/n)*o+Math.floor(c*o/n)];
+  S=n;src=a;budget=bBase*S*S/64;drawSrc();
+}
+function build(){
+  const K=S*S/64;
+  chips('siz',[['8×8',8],['16×16',16],['32×32',32],['64×64',64]],()=>S,setSize);
+  chips('bsz',[['Kuas 1×1',1],['Kuas 2×2',2],['Kuas 4×4',4]],()=>bs,v=>bs=v);
+  chips('scl',[['2×',2],['3×',3],['4×',4]],()=>scale,v=>scale=v);
+  chips('met',[['Nearest','nn'],['Bilinear','bil']],()=>method,v=>method=v);
+  chips('exe',[['Scalar',1],['SIMD-4',4],['SIMD-8',8],['SIMD-16',16]],()=>W,v=>W=v);
+  chips('bud',[['Longgar '+fmt(500*K),500],['Sedang '+fmt(250*K),250],['Ketat '+fmt(100*K),100]],()=>bBase,v=>{bBase=v;budget=v*K});
+  $('go').disabled=$('all').disabled=!!anim;
+}
+function paintAt(e){
+  if(anim||!(e.buttons||e.pointerType==='touch'))return;
+  const r=sc.getBoundingClientRect(),c=Math.floor((e.clientX-r.left)/r.width*S),d=Math.floor((e.clientY-r.top)/r.height*S);
+  if(c<0||c>=S||d<0||d>=S)return;
+  const o=Math.floor(bs/2);
+  for(let y=d-o;y<d-o+bs;y++)for(let x=c-o;x<c-o+bs;x++)if(x>=0&&x<S&&y>=0&&y<S)src[y*S+x]=brush;
+  drawSrc();refresh();
+}
+sc.addEventListener('pointerdown',e=>{sc.setPointerCapture(e.pointerId);paintAt(e)});
+sc.addEventListener('pointermove',paintAt);
+function setSrc(a){if(anim)return;src=a;drawSrc();refresh()}
+const HEART=['01100110','11111111','11111111','11111111','01111110','00111100','00011000','00000000'];
+$('pHeart').onclick=()=>setSrc(Array.from({length:S*S},(_,i)=>HEART[Math.floor(Math.floor(i/S)*8/S)][Math.floor((i%S)*8/S)]==='1'?220:15));
+$('pMoon').onclick=()=>setSrc(Array.from({length:S*S},(_,i)=>{const v=(Math.floor(i/S)+.5)*8/S,u=(i%S+.5)*8/S;return Math.hypot(v-4,u-4)<2.7&&Math.hypot(v-3.5,u-5.1)>=2.3?230:15}));
+$('pRand').onclick=()=>setSrc(Array.from({length:S*S},()=>Math.floor(Math.random()*256)));
+$('pClr').onclick=()=>setSrc(Array(S*S).fill(10));
+$('brush').oninput=e=>{brush=+e.target.value;$('bv').textContent=brush;$('sw').style.background=col(brush)};
+$('night').oninput=e=>{night=+e.target.value;$('nv').textContent=night;refresh()};
+
+function start(){
+  if(anim)return;
+  const st=stats(),steps=Math.ceil(st.n/W),D=BASE/st.sp,T=matchMedia('(prefers-reduced-motion:reduce)').matches?D/10:D,t0=performance.now();
+  $('res').hidden=true;$('tmL').textContent='Berjalan: '+name(W);
+  $('oc').scrollIntoView({behavior:'smooth',block:'center'});
+  const f=now=>{
+    const p=Math.min(1,(now-t0)/T),s=Math.min(steps-1,Math.floor(p*steps)),a=s*W,b=Math.min(st.n,a+W);
+    drawOut(p>=1?st.n:b,p>=1?0:a,p>=1?0:b);
+    $('eCyc').textContent=`${Math.round(p*st.cyc).toLocaleString('id-ID')} / ${budget}`;
+    $('tm').textContent=tf(p*D);
+    if(p<1)anim=requestAnimationFrame(f);else{anim=null;build();finish(st,D)}
+  };
+  anim=requestAnimationFrame(f);build();
+}
+$('go').onclick=()=>{queue=[];start()};
+$('all').onclick=()=>{if(anim)return;runs={};rcmp();queue=[4,8,16];W=1;build();refresh();start()};
+function finish(st,D){
+  const ok=st.cyc<=budget,score=ok?Math.round((st.n*(method==='bil'?1.5:1)/8+(budget-st.cyc)/4)/(S*S/64)):0;
+  best=Math.max(best,score);refresh();
+  runs[W]={ms:D,ok};rcmp();
+  $('tm').textContent=tf(D);$('tmL').textContent=`Selesai: ${name(W)} · ${fmt(st.cyc)} siklus`;
+  const cm=W>1?`Scalar butuh ${st.scal.toLocaleString('id-ID')} siklus (${tf(BASE)}), SIMD-${W} hanya ${st.cyc.toLocaleString('id-ID')} siklus (${tf(D)}): <b>${st.sp}×</b> lebih cepat.`:`Mode Scalar: ${st.scal.toLocaleString('id-ID')} siklus (${tf(D)}). Coba SIMD untuk melihat bedanya.`;
+  $('res').innerHTML=ok
+   ?`<p class="ok"><b>Berhasil, selesai dalam anggaran.</b></p><p class="big">Skor ${score}</p><p class="sm" style="margin:4px 0 8px">Skor terbaik: ${best}. Skor = detail hasil (ukuran × kualitas metode) + bonus sisa anggaran, dinormalisasi terhadap ukuran gambar.</p><p class="sm">${cm}</p><p class="sm mute" style="margin-top:8px">Tantangan: raih skor lebih tinggi dengan skala besar + Bilinear, tetap di bawah anggaran “Ketat”.</p>`
+   :`<p class="bad"><b>Gagal: anggaran siklus terlampaui.</b></p><p class="sm" style="margin-top:6px">${cm}</p><p class="sm mute" style="margin-top:8px">Naikkan lebar SIMD, kecilkan skala, atau ganti ke Nearest, lalu proses lagi.</p>`;
+  $('res').hidden=false;
+  if(queue.length){W=queue.shift();build();refresh();start()}
+  else $('res').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+$('sw').style.background=col(255);
+drawSrc();build();setSrc(src);$('pMoon').click();
+</script>
+</body>
+</html>

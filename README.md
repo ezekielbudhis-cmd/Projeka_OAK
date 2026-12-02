@@ -15,3 +15,4 @@ Timer adalah jam simulasi, bukan kecepatan perangkat. Waktu = siklus × lama 1 s
 ## Lisensi
 
 MIT. Lihat berkas `LICENSE`.
+ 
